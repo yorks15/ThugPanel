@@ -1,13 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { APIError, apiRequest, getLocalDevRole, setLocalDevRole, type LocalDevRole } from "../lib/api";
+import ClientWorkspace from "../components/ClientWorkspace";
+import AdminWorkspace from "../components/AdminWorkspace";
 
 type Role = "admin" | "user";
+type APIUser = { id: number; name: string; email: string; phone: string | null; role: string; status: string };
 type IconName =
   | "grid" | "globe" | "server" | "database" | "shield" | "chart"
   | "settings" | "help" | "search" | "bell" | "chevron" | "plus"
   | "arrow" | "more" | "folder" | "mail" | "terminal" | "refresh"
-  | "external" | "check" | "clock" | "menu" | "close";
+  | "external" | "check" | "clock" | "menu" | "close" | "users" | "package" | "receipt" | "activity";
 
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
@@ -32,87 +36,155 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
     external: <><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></>,
     check: <path d="m5 12 4 4L19 6"/>, clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
     menu: <><path d="M4 6h16M4 12h16M4 18h16"/></>, close: <path d="m18 6-12 12M6 6l12 12"/>,
+    users: <><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
+    package: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/></>,
+    receipt: <><path d="M4 3h16v18l-4-2-4 2-4-2-4 2V3Z"/><path d="M8 8h8M8 12h8M8 16h3"/></>,
+    activity: <><path d="M3 12h4l3-8 4 16 3-8h4"/></>,
   };
   return <svg {...common}>{paths[name]}</svg>;
 }
 
 const adminNavigation: { title: string; items: { label: string; icon: IconName; badge?: string }[] }[] = [
-  { title: "ADMINISTRASI", items: [{ label: "Overview", icon: "grid" }, { label: "Users", icon: "grid", badge: "12" }, { label: "Websites", icon: "globe", badge: "4" }, { label: "Domains", icon: "server" }, { label: "Plans & packages", icon: "database" }] },
-  { title: "TOOLS HOSTING", items: [{ label: "File manager", icon: "folder" }, { label: "FTP accounts", icon: "folder" }, { label: "Databases", icon: "database" }, { label: "Email", icon: "mail" }, { label: "DNS zones", icon: "server" }, { label: "SSL & Security", icon: "shield" }, { label: "Backups", icon: "refresh" }, { label: "Cron jobs", icon: "clock" }, { label: "Terminal & SSH", icon: "terminal" }, { label: "App installer", icon: "plus" }, { label: "Logs", icon: "chart" }] },
-  { title: "SERVER & LAPORAN", items: [{ label: "Servers", icon: "server" }, { label: "Analytics", icon: "chart" }, { label: "Billing", icon: "database" }] },
-  { title: "PREFERENSI", items: [{ label: "Settings", icon: "settings" }, { label: "Help center", icon: "help" }] },
+  { title: "ADMINISTRASI", items: [{ label: "Overview", icon: "grid" }, { label: "Users", icon: "users" }, { label: "Servers", icon: "server" }, { label: "Products", icon: "package" }, { label: "Invoices", icon: "receipt" }, { label: "Logs", icon: "activity" }] },
 ];
 
 const userNavigation: { title: string; items: { label: string; icon: IconName; badge?: string }[] }[] = [
-  { title: "AKUN SAYA", items: [{ label: "Overview", icon: "grid" }, { label: "Websites", icon: "globe", badge: "2" }, { label: "Domains", icon: "server" }, { label: "DNS zones", icon: "server" }, { label: "File manager", icon: "folder" }, { label: "FTP accounts", icon: "folder" }, { label: "Databases", icon: "database" }, { label: "Email", icon: "mail" }, { label: "App installer", icon: "plus" }] },
-  { title: "KEAMANAN & DATA", items: [{ label: "SSL & Security", icon: "shield" }, { label: "Backups", icon: "refresh" }, { label: "Cron jobs", icon: "clock" }, { label: "Terminal & SSH", icon: "terminal" }, { label: "Logs", icon: "chart" }, { label: "Usage & billing", icon: "chart" }] },
-  { title: "PREFERENSI", items: [{ label: "My account", icon: "settings" }, { label: "Help center", icon: "help" }] },
+  { title: "LAYANAN", items: [{ label: "Overview", icon: "grid" }, { label: "Services", icon: "server" }, { label: "Domains", icon: "globe" }, { label: "Databases", icon: "database" }, { label: "Invoices", icon: "chart" }, { label: "Usage & billing", icon: "chart" }] },
+  { title: "AKUN", items: [{ label: "My account", icon: "settings" }] },
 ];
 
-const websites = [
-  { name: "thugpanel.id", initials: "T", color: "lavender", plan: "WordPress", status: "Live", visits: "24.8k", storage: 68 },
-  { name: "ruangstudio.com", initials: "R", color: "mint", plan: "Node.js", status: "Live", visits: "12.3k", storage: 42 },
-  { name: "kopi-senja.co", initials: "K", color: "peach", plan: "WordPress", status: "Live", visits: "8.1k", storage: 81 },
-  { name: "demo.thugpanel.id", initials: "D", color: "blue", plan: "Static site", status: "Staging", visits: "1.2k", storage: 17 },
-];
-
-const modules: Record<string, { intro: string; stats: [string, string, string][]; columns: string[]; rows: string[][]; action: string }> = {
-  "Websites": { intro: "Kelola website, aplikasi, dan konfigurasi hosting dalam akun kamu.", stats: [["Website aktif", "4", "Semua project"], ["Pengunjung", "46.4k", "30 hari terakhir"], ["Storage", "18.6 GB", "dari 50 GB"]], columns: ["WEBSITE", "TIPE", "STATUS", "KUNJUNGAN"], rows: websites.map((site) => [site.name, site.plan, site.status, site.visits]), action: "Tambah website" },
-  "Domains": { intro: "Atur domain utama, subdomain, DNS zone, dan pengalihan domain.", stats: [["Domain", "5", "Terhubung"], ["DNS records", "18", "Semua zone"], ["Segera kedaluwarsa", "1", "Dalam 60 hari"]], columns: ["DOMAIN", "JENIS", "KEDALUWARSA", "STATUS"], rows: [["thugpanel.id", "Primary", "12 Des 2027", "Aktif"], ["ruangstudio.com", "Addon", "08 Agu 2027", "Aktif"], ["kopi-senja.co", "Addon", "21 Feb 2027", "Aktif"], ["demo.thugpanel.id", "Subdomain", "—", "Aktif"]], action: "Tambah domain" },
-  "DNS zones": { intro: "Atur DNS record untuk menghubungkan domain ke layanan hosting.", stats: [["DNS zone", "5", "Domain aktif"], ["DNS record", "18", "A, CNAME, MX, TXT"], ["Nameserver", "2", "Terkelola"]], columns: ["HOST", "TIPE", "NILAI", "TTL"], rows: [["@", "A", "103.82.240.12", "3600"], ["www", "CNAME", "thugpanel.id", "3600"], ["@", "MX", "mail.thugpanel.id", "3600"], ["_dmarc", "TXT", "v=DMARC1; p=quarantine", "3600"]], action: "Tambah record DNS" },
-  "File manager": { intro: "Jelajahi file website, atur permission, dan unggah berkas.", stats: [["Terpakai", "18.6 GB", "Storage"], ["Jumlah file", "24,819", "Seluruh website"], ["File terbaru", "6", "Hari ini"]], columns: ["NAMA", "JENIS", "UKURAN", "DIUBAH"], rows: [["public_html", "Folder", "—", "Hari ini, 09:42"], ["thugpanel.id", "Folder", "2.4 GB", "Hari ini, 08:15"], ["backup-2026-12.zip", "ZIP archive", "846 MB", "Kemarin"], ["logs", "Folder", "128 MB", "12 Des 2026"]], action: "Upload file" },
-  "FTP accounts": { intro: "Buat akun FTP terbatas untuk mengelola file website.", stats: [["Akun FTP", "6", "Dari 20 tersedia"], ["Akses aktif", "5", "1 dinonaktifkan"], ["Akses terakhir", "Hari ini", "09:18 WIB"]], columns: ["USERNAME", "DIREKTORI", "AKSES TERAKHIR", "STATUS"], rows: [["deploy@thugpanel.id", "/public_html", "Hari ini, 09:18", "Aktif"], ["editor@ruangstudio.com", "/ruangstudio", "Kemarin, 17:42", "Aktif"], ["backup@thugpanel.id", "/backups", "12 Des, 02:00", "Aktif"]], action: "Buat akun FTP" },
-  "Databases": { intro: "Kelola database MySQL dan akses database untuk tiap website.", stats: [["Database", "8", "Dari 20 tersedia"], ["Storage", "2.1 GB", "Terpakai"], ["Pengguna", "6", "Akses aktif"]], columns: ["DATABASE", "ENGINE", "UKURAN", "STATUS"], rows: [["thugpanel_wp", "MySQL 8.0", "842 MB", "Aktif"], ["ruangstudio_app", "MySQL 8.0", "512 MB", "Aktif"], ["kopisenja_store", "MySQL 8.0", "388 MB", "Aktif"], ["demo_staging", "MySQL 8.0", "96 MB", "Aktif"]], action: "Buat database" },
-  "Email": { intro: "Buat mailbox, kelola kapasitas, dan konfigurasi email domain.", stats: [["Mailbox", "12", "Dari 50 tersedia"], ["Storage email", "3.8 GB", "Terpakai"], ["Deliverability", "99.2%", "30 hari terakhir"]], columns: ["ALAMAT EMAIL", "DOMAIN", "PENYIMPANAN", "STATUS"], rows: [["halo@thugpanel.id", "thugpanel.id", "1.2 GB", "Aktif"], ["support@thugpanel.id", "thugpanel.id", "842 MB", "Aktif"], ["hello@ruangstudio.com", "ruangstudio.com", "516 MB", "Aktif"], ["admin@kopi-senja.co", "kopi-senja.co", "311 MB", "Aktif"]], action: "Buat mailbox" },
-  "SSL & Security": { intro: "Pantau sertifikat, firewall, pemindaian malware, dan akses SSH.", stats: [["SSL aktif", "4", "Semua website"], ["Ancaman diblokir", "128", "30 hari terakhir"], ["Pemindaian terakhir", "Hari ini", "09:10 WIB"]], columns: ["WEBSITE", "SERTIFIKAT", "BERLAKU SAMPAI", "STATUS"], rows: [["thugpanel.id", "Let’s Encrypt", "12 Mar 2027", "Aman"], ["ruangstudio.com", "Let’s Encrypt", "08 Mar 2027", "Aman"], ["kopi-senja.co", "Let’s Encrypt", "21 Feb 2027", "Aman"], ["demo.thugpanel.id", "Let’s Encrypt", "14 Mar 2027", "Aman"]], action: "Pasang SSL" },
-  "Backups": { intro: "Jadwalkan backup dan pulihkan file atau database dari snapshot.", stats: [["Backup otomatis", "Aktif", "Harian"], ["Snapshot tersedia", "14", "Retensi 14 hari"], ["Backup terakhir", "Hari ini", "02:00 WIB"]], columns: ["NAMA BACKUP", "CAKUPAN", "UKURAN", "DIBUAT"], rows: [["Auto backup · 14 Des", "Semua website", "4.8 GB", "Hari ini, 02:00"], ["Auto backup · 13 Des", "Semua website", "4.7 GB", "Kemarin, 02:00"], ["Manual · sebelum update", "thugpanel.id", "2.1 GB", "12 Des, 16:42"]], action: "Buat backup" },
-  "Cron jobs": { intro: "Jadwalkan task otomatis untuk website dan aplikasi.", stats: [["Jadwal aktif", "4", "Semua website"], ["Eksekusi hari ini", "28", "Berjalan normal"], ["Gagal", "0", "7 hari terakhir"]], columns: ["PERINTAH", "JADWAL", "WEBSITE", "STATUS"], rows: [["php artisan schedule:run", "Setiap menit", "thugpanel.id", "Aktif"], ["node scripts/sync.js", "Setiap 6 jam", "ruangstudio.com", "Aktif"], ["wp-cron.php", "Setiap 15 menit", "kopi-senja.co", "Aktif"]], action: "Tambah cron job" },
-  "Terminal & SSH": { intro: "Kelola kunci SSH dan akses command line ke lingkungan hosting.", stats: [["SSH access", "Aktif", "Akun terbatas"], ["Kunci terdaftar", "2", "Ed25519"], ["Login terakhir", "Hari ini", "09:18 WIB"]], columns: ["KUNCI SSH", "FINGERPRINT", "DITAMBAHKAN", "STATUS"], rows: [["Laptop Adi", "SHA256:2kD...9mP", "02 Des 2026", "Aktif"], ["CI deploy key", "SHA256:7aB...4xQ", "18 Nov 2026", "Aktif"]], action: "Tambah SSH key" },
-  "App installer": { intro: "Pasang aplikasi populer ke website dengan konfigurasi cepat.", stats: [["Aplikasi tersedia", "35+", "CMS & framework"], ["Instalasi aktif", "4", "Website"], ["Update tersedia", "2", "Perlu diperiksa"]], columns: ["APLIKASI", "KATEGORI", "VERSI", "INSTALASI"], rows: [["WordPress", "CMS", "6.9", "2 website"], ["Laravel", "Framework", "12.x", "1 website"], ["Ghost", "Publishing", "5.x", "Belum dipasang"]], action: "Pasang aplikasi" },
-  "Logs": { intro: "Tinjau access log, error log, dan aktivitas keamanan website.", stats: [["Request hari ini", "84.2k", "Semua website"], ["Error 4xx / 5xx", "28", "24 jam terakhir"], ["Serangan diblokir", "18", "Firewall"]], columns: ["WAKTU", "WEBSITE", "JENIS", "RINGKASAN"], rows: [["10:42:18", "thugpanel.id", "Access", "GET /dashboard · 200"], ["10:41:53", "ruangstudio.com", "Access", "POST /api/sync · 204"], ["10:38:02", "thugpanel.id", "Error", "GET /old-page · 404"], ["10:12:47", "kopi-senja.co", "Security", "Rate limit applied"]], action: "Unduh log" },
-  "Servers": { intro: "Pantau node hosting, kesehatan layanan, dan resource server.", stats: [["Server online", "3 / 3", "Semua lokasi"], ["CPU rata-rata", "24%", "4 vCPU"], ["Uptime", "99.98%", "30 hari terakhir"]], columns: ["SERVER", "LOKASI", "CPU / RAM", "STATUS"], rows: [["ID-JKT-01", "Jakarta, ID", "24% / 62%", "Sehat"], ["SG-SIN-02", "Singapore, SG", "31% / 48%", "Sehat"], ["US-LAX-01", "Los Angeles, US", "18% / 54%", "Sehat"]], action: "Tambah server" },
-  "Users": { intro: "Kelola pemilik akun hosting, undangan, dan hak akses tiap pengguna.", stats: [["Total akun", "128", "Semua paket"], ["Aktif", "116", "90.6%"], ["Undangan", "4", "Menunggu"]], columns: ["PENGGUNA", "PAKET", "WEBSITE", "STATUS"], rows: [["Raka Pratama", "Business", "2", "Aktif"], ["Nadia Putri", "Pro", "4", "Aktif"], ["Bima Santoso", "Starter", "1", "Aktif"], ["Dewi Ananda", "Business", "3", "Menunggu"]], action: "Undang pengguna" },
-  "Plans & packages": { intro: "Atur batas resource dan fitur yang tersedia untuk tiap paket.", stats: [["Paket aktif", "3", "Starter, Pro, Business"], ["Langganan", "116", "Semua pengguna"], ["MRR", "Rp 28.4 jt", "+8.2% bulan ini"]], columns: ["PAKET", "HARGA / BULAN", "AKUN", "STATUS"], rows: [["Starter", "Rp 49.000", "42", "Aktif"], ["Pro", "Rp 129.000", "51", "Aktif"], ["Business", "Rp 299.000", "23", "Aktif"]], action: "Buat paket" },
-  "Analytics": { intro: "Lihat performa website, penggunaan bandwidth, dan tren kunjungan.", stats: [["Page views", "128.6k", "+12.8%"], ["Bandwidth", "842 GB", "Bulan ini"], ["Response time", "184 ms", "Rata-rata"]], columns: ["WEBSITE", "PENGUNJUNG", "BANDWIDTH", "PERUBAHAN"], rows: [["thugpanel.id", "24.8k", "312 GB", "+18.4%"], ["ruangstudio.com", "12.3k", "248 GB", "+9.2%"], ["kopi-senja.co", "8.1k", "196 GB", "+6.1%"]], action: "Unduh laporan" },
-  "Billing": { intro: "Pantau invoice, transaksi, dan status pembayaran pelanggan.", stats: [["Pendapatan bulan ini", "Rp 28.4 jt", "+8.2%"], ["Invoice belum dibayar", "7", "Rp 3.2 jt"], ["Pembayaran berhasil", "98.4%", "30 hari"]], columns: ["INVOICE", "PELANGGAN", "JUMLAH", "STATUS"], rows: [["INV-2026-1248", "Raka Pratama", "Rp 129.000", "Lunas"], ["INV-2026-1247", "Nadia Putri", "Rp 299.000", "Menunggu"], ["INV-2026-1246", "Bima Santoso", "Rp 49.000", "Lunas"]], action: "Buat invoice" },
-  "Usage & billing": { intro: "Periksa penggunaan resource dan tagihan akun hosting kamu.", stats: [["Tagihan berikutnya", "Rp 129.000", "01 Jan 2027"], ["Penyimpanan", "18.6 GB", "Dari 50 GB"], ["Bandwidth", "312 GB", "Dari 1 TB"]], columns: ["ITEM", "PENGGUNAAN", "BATAS", "STATUS"], rows: [["Penyimpanan", "18.6 GB", "50 GB", "Normal"], ["Bandwidth", "312 GB", "1 TB", "Normal"], ["Database", "4", "20", "Normal"], ["Mailbox", "6", "50", "Normal"]], action: "Lihat invoice" },
-  "My account": { intro: "Atur profil, keamanan login, preferensi notifikasi, dan sesi aktif.", stats: [["Nama akun", "Raka Pratama", "Pemilik akun"], ["Paket", "Business", "Aktif"], ["Dibuat", "Agustus 2025", "Terdaftar"]], columns: ["PREFERENSI", "PENGATURAN", "STATUS", ""], rows: [["Email", "raka@email.com", "Terverifikasi", "Ubah"], ["Autentikasi 2 langkah", "Authenticator", "Aktif", "Kelola"], ["Notifikasi email", "Tagihan & keamanan", "Aktif", "Atur"]], action: "Edit profil" },
-  "Settings": { intro: "Konfigurasi preferensi platform, zona waktu, notifikasi, dan akses tim.", stats: [["Zona waktu", "Asia/Jakarta", "UTC+7"], ["Bahasa", "Indonesia", "Lokal"], ["Autentikasi 2FA", "Aktif", "Admin"]], columns: ["PENGATURAN", "NILAI", "TERAKHIR DIUBAH", "AKSI"], rows: [["Nama platform", "ThugPanel", "12 Des 2026", "Edit"], ["Mode pemeliharaan", "Nonaktif", "10 Des 2026", "Ubah"], ["Kebijakan password", "Kuat · 12 karakter", "01 Des 2026", "Edit"]], action: "Simpan pengaturan" },
-  "Help center": { intro: "Temukan panduan hosting atau kirim tiket ke tim support.", stats: [["Status sistem", "Normal", "Semua layanan"], ["Tiket terbuka", "2", "Rata-rata respons 2 jam"], ["Dokumentasi", "24 artikel", "Panduan terbaru"]], columns: ["TOPIK BANTUAN", "KATEGORI", "DIPERBARUI", ""], rows: [["Hubungkan domain ke website", "Domain", "12 Des 2026", "Buka"], ["Buat database MySQL", "Database", "10 Des 2026", "Buka"], ["Aktifkan SSL gratis", "Keamanan", "08 Des 2026", "Buka"]], action: "Buat tiket bantuan" },
+const navigationLabels: Record<string, string> = {
+  Overview: "Ringkasan", Users: "Pengguna", Servers: "Server", Products: "Produk",
+  Invoices: "Tagihan", Logs: "Log aktivitas", Services: "Layanan", Domains: "Domain",
+  Databases: "Database", "Usage & billing": "Penggunaan & tagihan", "My account": "Akun saya",
 };
 
-function LoginScreen({ onLogin }: { onLogin: (role: Role) => void }) {
-  const [selectedRole, setSelectedRole] = useState<Role>("admin");
+function LoginScreen({ onLogin, error, loading }: { onLogin: (email: string, password: string) => Promise<boolean>; error: string; loading: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  return <main className="login-screen"><div className="login-aside"><a className="brand login-brand" href="#login"><span className="brand-mark"><span/><span/><span/><span/></span><span className="brand-name">thug<span>panel</span></span></a><div className="login-hero"><span className="login-kicker"><i/> HOSTING CONTROL CENTER</span><h1>Semua website.<br/>Satu kendali.</h1><p>Kelola website, domain, server, dan semua kebutuhan hosting kamu dengan lebih mudah.</p><div className="login-illustration"><div className="illustration-glow"/><div className="illustration-window"><div className="window-top"><i/><i/><i/><span>thugpanel.id</span></div><div className="window-body"><div className="window-side"><i/><i/><i/><i/></div><div className="window-content"><div/><div/><div/><div/></div></div></div><div className="float-chip chip-status"><i/> Server online</div><div className="float-chip chip-uptime"><strong>99.98%</strong><small>uptime bulan ini</small></div></div></div><div className="login-aside-foot">© 2026 ThugPanel · Hosting yang lebih simpel.</div></div><div className="login-main"><div className="login-form-wrap"><div className="mobile-login-brand"><span className="brand-mark"><span/><span/><span/><span/></span><span className="brand-name">thug<span>panel</span></span></div><span className="login-step">SELAMAT DATANG KEMBALI</span><h2>Masuk ke akun kamu</h2><p className="login-subtitle">Pilih jenis akun untuk melanjutkan ke dashboard.</p><div className="role-options" role="radiogroup" aria-label="Pilih jenis akun"><button type="button" role="radio" aria-checked={selectedRole === "admin"} className={`role-option ${selectedRole === "admin" ? "selected" : ""}`} onClick={() => setSelectedRole("admin")}><span className="role-symbol admin-symbol"><Icon name="settings" size={19}/></span><span><strong>Administrator</strong><small>Kelola seluruh platform</small></span><i className="radio-dot"/></button><button type="button" role="radio" aria-checked={selectedRole === "user"} className={`role-option ${selectedRole === "user" ? "selected" : ""}`} onClick={() => setSelectedRole("user")}><span className="role-symbol user-symbol"><Icon name="globe" size={19}/></span><span><strong>User / Klien</strong><small>Kelola akun hosting saya</small></span><i className="radio-dot"/></button></div><form className="login-form" onSubmit={(event) => { event.preventDefault(); onLogin(selectedRole); }}><label>Email<input type="email" autoComplete="username" placeholder="nama@email.com" required value={email} onChange={(event) => setEmail(event.target.value)}/></label><label>Password<input type="password" autoComplete="current-password" placeholder="Masukkan password" required value={password} onChange={(event) => setPassword(event.target.value)}/></label><div className="login-form-options"><label className="remember-option"><input type="checkbox"/> Ingat saya</label><button type="button" onClick={() => window.alert("Hubungi administrator untuk mengatur ulang password.")}>Lupa password?</button></div><button className="button button-primary login-submit" type="submit">Masuk sebagai {selectedRole === "admin" ? "Admin" : "User"}<Icon name="chevron" size={16}/></button></form><div className="demo-divider"><span/>AKSES DEMO<span/></div><div className="demo-buttons"><button type="button" onClick={() => onLogin("admin")}><Icon name="settings" size={15}/> Demo Admin</button><button type="button" onClick={() => onLogin("user")}><Icon name="globe" size={15}/> Demo User</button></div><p className="login-note">Mode pratinjau · Login belum terhubung ke autentikasi server.</p></div></div></main>;
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (await onLogin(email, password)) setPassword("");
+  }
+
+  return <main className="login-screen"><div className="login-aside"><a className="brand login-brand" href="#login"><span className="brand-mark"><span/><span/><span/><span/></span><span className="brand-name">thug<span>panel</span></span></a><div className="login-hero"><span className="login-kicker"><i/> HOSTING CONTROL CENTER</span><h1>Layanan Anda.<br/>Dalam satu panel.</h1><p>Pantau layanan, domain, tagihan, dan akses akun dari satu ruang kerja.</p><div className="login-illustration"><div className="illustration-glow"/><div className="illustration-window"><div className="window-top"><i/><i/><i/><span>thugpanel · workspace</span></div><div className="window-body"><div className="window-side"><i/><i/><i/><i/></div><div className="window-content"><div/><div/><div/><div/></div></div></div><div className="float-chip chip-status"><i/> Data dimuat dari API</div><div className="float-chip chip-uptime"><strong>Akses akun</strong><small>hak akses mengikuti role</small></div></div></div><div className="login-aside-foot">ThugPanel · Panel hosting dan VPS</div></div><div className="login-main"><div className="login-form-wrap"><div className="mobile-login-brand"><span className="brand-mark"><span/><span/><span/><span/></span><span className="brand-name">thug<span>panel</span></span></div><span className="login-step">SELAMAT DATANG KEMBALI</span><h2>Masuk ke akun Anda</h2><p className="login-subtitle">Gunakan email dan password akun ThugPanel.</p><form className="login-form" onSubmit={submit} aria-busy={loading}><label>Email<input type="email" autoComplete="username" placeholder="nama@email.com" required value={email} onChange={(event) => setEmail(event.target.value)} disabled={loading}/></label><label>Password<input type="password" autoComplete="current-password" placeholder="Masukkan password" required value={password} onChange={(event) => setPassword(event.target.value)} disabled={loading}/></label>{error && <p className="auth-error" role="alert">{error}</p>}<button className="button button-primary login-submit" type="submit" disabled={loading}>{loading ? "Memeriksa akun…" : "Masuk"}<Icon name="chevron" size={16}/></button></form><p className="login-note">Menu dan akses panel mengikuti hak akses yang ditetapkan pada akun Anda.</p></div></div></main>;
 }
 
-function ModulePage({ title, role, onAction }: { title: string; role: Role; onAction: (message: string) => void }) {
-  const info = modules[title];
-  if (!info) return <section className="section-placeholder panel"><span className="placeholder-icon"><Icon name="grid" size={24}/></span><div className="eyebrow">THUGPANEL WORKSPACE</div><h1>{title}</h1><p>Halaman ini belum tersedia.</p></section>;
-  const rows = role === "user" ? info.rows.slice(0, 2) : info.rows;
-  return <><div className="page-heading"><div><div className="eyebrow"><span className="live-dot"/> {role === "admin" ? "ADMINISTRATOR" : "AKUN HOSTING"}</div><h1>{title}</h1><p>{info.intro}</p></div><div className="heading-actions"><button className="button button-light" onClick={() => onAction("Data berhasil diperbarui")}><Icon name="refresh" size={16}/> Refresh</button><button className="button button-primary" onClick={() => onAction(`${info.action} siap diproses setelah backend terhubung.`)}><Icon name="plus" size={16}/>{info.action}</button></div></div><section className="module-stats">{info.stats.map(([label, value, caption]) => <article className="module-stat panel" key={label}><span>{label}</span><strong>{value}</strong><small>{caption}</small></article>)}</section><section className="panel module-panel"><div className="panel-heading"><div><h2>{title === "File manager" ? "File dan folder" : title === "Help center" ? "Panduan populer" : `Daftar ${title.toLowerCase()}`}</h2><p>{role === "admin" ? "Data seluruh akun di platform" : "Data dalam akun hosting kamu"}</p></div><label className="module-filter"><Icon name="search" size={15}/><input placeholder="Cari..." onChange={(event) => { const term = event.target.value.toLowerCase(); document.querySelectorAll<HTMLTableRowElement>(".module-table tbody tr").forEach((row) => { row.hidden = !row.innerText.toLowerCase().includes(term); }); }}/></label></div><div className="table-scroll"><table className="module-table"><thead><tr>{info.columns.map((column, index) => <th key={`${column}-${index}`}>{column || ""}</th>)}<th>AKSI</th></tr></thead><tbody>{rows.map((row, rowIndex) => <tr key={`${row[0]}-${rowIndex}`}>{row.map((cell, cellIndex) => <td key={`${cell}-${cellIndex}`}>{cellIndex === 0 ? <strong className="module-primary-cell">{cell}</strong> : info.columns[cellIndex] === "STATUS" ? <span className={`module-status ${/aktif|aman|sehat|lunas|normal/i.test(cell) ? "ok" : ""}`}><i/>{cell}</span> : cell}</td>)}<td><button className="row-action" onClick={() => onAction(`Detail ${row[0]} dipilih`)}>Kelola <Icon name="chevron" size={13}/></button></td></tr>)}</tbody></table></div><div className="module-foot"><span>Menampilkan {rows.length} data {role === "admin" ? "platform" : "akun"}</span><span>Data demo ThugPanel</span></div></section>{role === "admin" && <div className="admin-notice"><Icon name="shield" size={17}/><span><strong>Akses administrator</strong><small>Perubahan pada halaman ini akan memengaruhi akun dan layanan pengguna.</small></span></div>}</>;
+function LocalRolePicker({ onSelect, error, loading }: { onSelect: (role: LocalDevRole) => void; error: string; loading: boolean }) {
+  return <main className="role-picker-screen"><section className="role-picker-card"><a className="brand role-picker-brand" href="#role"><span className="brand-mark"><span/><span/><span/><span/></span><span className="brand-name">thug<span>panel</span></span></a><span className="role-picker-kicker">MODE PENGEMBANGAN LOKAL</span><h1>Pilih area kerja</h1><p>Pilih tampilan Admin atau Pelanggan untuk melanjutkan. Tidak ada email atau password yang diminta; data tetap dimuat lewat API lokal.</p>{error && <div className="auth-error" role="alert">{error}</div>}<div className="role-picker-options"><button type="button" onClick={() => onSelect("admin")} disabled={loading}><span className="role-option-icon">A</span><span><strong>Admin</strong><small>Pengguna, server, produk, tagihan, dan log</small></span><span className="role-option-arrow">→</span></button><button type="button" onClick={() => onSelect("client")} disabled={loading}><span className="role-option-icon">P</span><span><strong>Pelanggan</strong><small>Layanan, domain, database, dan tagihan akun</small></span><span className="role-option-arrow">→</span></button></div>{loading && <p className="role-picker-loading" role="status">Membuka area kerja…</p>}<small className="role-picker-footnote">Hanya untuk pengembangan lokal. API harus mengaktifkan pemilih role loopback.</small></section></main>;
 }
 
 export default function Home() {
   const [role, setRole] = useState<Role | null>(null);
+  const [authUser, setAuthUser] = useState<APIUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
   const [active, setActive] = useState("Overview");
-  const [query, setQuery] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const localRoleSwitch = process.env.NEXT_PUBLIC_LOCAL_ROLE_SWITCH === "true";
   const navigation = role === "admin" ? adminNavigation : userNavigation;
-  const displayName = role === "admin" ? "Adi Rahman" : "Raka Pratama";
-  const initials = role === "admin" ? "AR" : "RP";
-  const visibleSites = role === "admin" ? websites : websites.slice(0, 2);
-  const filteredSites = useMemo(() => visibleSites.filter((site) => site.name.toLowerCase().includes(query.toLowerCase())), [query, role]);
+  const displayName = authUser?.name || "Pengguna";
+  const initials = displayName.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+
+  useEffect(() => {
+    let active = true;
+    if (localRoleSwitch) {
+      const localRole = getLocalDevRole();
+      if (!localRole) {
+        const timer = window.setTimeout(() => { if (active) setAuthLoading(false); }, 0);
+        return () => { active = false; window.clearTimeout(timer); };
+      }
+    }
+    apiRequest<APIUser>("/api/me")
+      .then((user) => {
+        if (!active) return;
+        if (user.role !== "admin" && user.role !== "client") throw new Error("Role akun tidak dikenali oleh panel.");
+        setAuthUser(user);
+        setRole(user.role === "admin" ? "admin" : "user");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (error instanceof APIError && error.status === 401) return;
+        setAuthError(error instanceof Error ? error.message : "Tidak dapat memeriksa sesi akun.");
+      })
+      .finally(() => { if (active) setAuthLoading(false); });
+    return () => { active = false; };
+  }, [localRoleSwitch]);
+
+  async function chooseLocalRole(localRole: LocalDevRole) {
+    setLocalDevRole(localRole);
+    setLoginLoading(true);
+    setAuthError("");
+    try {
+      const user = await apiRequest<APIUser>("/api/me");
+      if (user.role !== localRole) throw new Error("API mengembalikan role yang berbeda dari pilihan.");
+      setAuthUser(user);
+      setRole(localRole === "admin" ? "admin" : "user");
+      setActive("Overview");
+    } catch (error) {
+      setLocalDevRole(null);
+      setAuthError(error instanceof APIError ? `${error.message}. Aktifkan ALLOW_LOCAL_ROLE_SWITCH pada API lokal lalu restart API.` : error instanceof Error ? error.message : "Area kerja lokal tidak dapat dibuka.");
+    } finally {
+      setLoginLoading(false);
+    }
+  }
+
+  async function login(email: string, password: string): Promise<boolean> {
+    setLoginLoading(true);
+    setAuthError("");
+    try {
+      const result = await apiRequest<{ user: APIUser }>("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      if (result.user.role !== "admin" && result.user.role !== "client") {
+        throw new Error("Role akun tidak dikenali oleh panel.");
+      }
+      setAuthUser(result.user);
+      setRole(result.user.role === "admin" ? "admin" : "user");
+      setActive("Overview");
+      return true;
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Login gagal. Periksa koneksi API dan coba lagi.");
+      return false;
+    } finally {
+      setLoginLoading(false);
+    }
+  }
+
+  async function logout() {
+    if (localRoleSwitch) {
+      setLocalDevRole(null);
+      setAuthUser(null);
+      setRole(null);
+      setActive("Overview");
+      setAuthError("");
+      return;
+    }
+    setLogoutLoading(true);
+    try {
+      await apiRequest<void>("/api/auth/logout", { method: "POST" });
+      setAuthUser(null);
+      setRole(null);
+      setActive("Overview");
+      setAuthError("");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Logout gagal. Coba lagi.");
+    } finally {
+      setLogoutLoading(false);
+    }
+  }
 
   function notify(message: string) {
     setNotice(message);
     window.setTimeout(() => setNotice(""), 2600);
   }
 
-  if (!role) return <LoginScreen onLogin={(nextRole) => { setRole(nextRole); setActive("Overview"); }} />;
+  if (authLoading) return <main className="auth-loading" aria-live="polite">Memeriksa sesi akun…</main>;
+  if (!role) return localRoleSwitch ? <LocalRolePicker onSelect={chooseLocalRole} error={authError} loading={loginLoading} /> : <LoginScreen onLogin={login} error={authError} loading={loginLoading} />;
 
   return (
     <div className="app-shell">
@@ -122,35 +194,20 @@ export default function Home() {
           <span className="brand-name">thug<span>panel</span></span>
           <button className="sidebar-close icon-button" aria-label="Tutup menu" onClick={(event) => { event.preventDefault(); setSidebarOpen(false); }}><Icon name="close" /></button>
         </a>
-        <div className="workspace-switcher"><span className="workspace-avatar">TP</span><span className="workspace-copy"><strong>{role === "admin" ? "ThugPanel Studio" : "Raka · Business"}</strong><small>{role === "admin" ? "Workspace administrator" : "Paket hosting aktif"}</small></span><Icon name="chevron" size={15} /></div>
+        <div className="workspace-switcher"><span className="workspace-avatar">{initials.slice(0, 2)}</span><span className="workspace-copy"><strong>{displayName}</strong><small>{role === "admin" ? "Administrator" : "Akun pelanggan"}</small></span></div>
         <nav className="side-nav" aria-label="Navigasi utama">
-          {navigation.map((group) => <div className="nav-group" key={group.title}><p className="nav-heading">{group.title}</p>{group.items.map((item) => <button key={item.label} className={`nav-item ${active === item.label ? "active" : ""}`} onClick={() => { setActive(item.label); setSidebarOpen(false); }}><Icon name={item.icon} size={18} /><span>{item.label}</span>{item.badge && <span className="nav-badge">{item.badge}</span>}</button>)}</div>)}
+          {navigation.map((group) => <div className="nav-group" key={group.title}><p className="nav-heading">{role === "admin" ? "MANAJEMEN" : group.title}</p>{group.items.map((item) => <button key={item.label} className={`nav-item ${active === item.label ? "active" : ""}`} aria-current={active === item.label ? "page" : undefined} onClick={() => { setActive(item.label); setSidebarOpen(false); }}><Icon name={item.icon} size={18} /><span>{navigationLabels[item.label] || item.label}</span>{item.badge && <span className="nav-badge">{item.badge}</span>}</button>)}</div>)}
         </nav>
-        <div className="sidebar-bottom"><div className="support-card"><div className="support-icon"><Icon name="help" size={17} /></div><strong>Butuh bantuan?</strong><p>Tim kami siap membantu kapan saja.</p><button onClick={() => setActive("Help center")}>Kunjungi pusat bantuan <Icon name="arrow" size={14} /></button></div><button className="profile-row" onClick={() => role === "admin" ? setActive("Settings") : setActive("My account")}><span className="avatar-photo">{initials}</span><span className="profile-copy"><strong>{displayName}</strong><small>{role === "admin" ? "Administrator" : "User · Business"}</small></span><Icon name="more" size={18} /></button><button className="logout-link" onClick={() => { setRole(null); setActive("Overview"); setQuery(""); }}>Keluar dari akun</button></div>
+        <div className="sidebar-bottom"><div className="sidebar-note"><span className="sidebar-note-icon"><Icon name={role === "admin" ? "shield" : "check"} size={15} /></span><span><strong>{localRoleSwitch ? "Mode lokal tanpa login" : role === "admin" ? "Panel administrasi" : "Akun terhubung"}</strong><small>{localRoleSwitch ? "Peran dipilih hanya untuk pengembangan." : role === "admin" ? "Aksi operasional dicatat melalui API." : "Data layanan dimuat dari akun Anda."}</small></span></div><button className="profile-row" onClick={() => role === "admin" ? setActive("Overview") : setActive("My account")}><span className="avatar-photo">{initials}</span><span className="profile-copy"><strong>{displayName}</strong><small>{role === "admin" ? "Administrator" : "Klien"}</small></span><Icon name="chevron" size={16} /></button><button className="logout-link" onClick={logout} disabled={logoutLoading}>{localRoleSwitch ? "Ganti peran" : logoutLoading ? "Keluar…" : "Keluar dari akun"}</button></div>
       </aside>
 
       {sidebarOpen && <button className="mobile-scrim" aria-label="Tutup menu" onClick={() => setSidebarOpen(false)} />}
       <main className="main-area" id="overview">
-        <header className="topbar"><button className="mobile-menu icon-button" aria-label="Buka menu" onClick={() => setSidebarOpen(true)}><Icon name="menu" /></button><div className="breadcrumbs"><span>{role === "admin" ? "Admin panel" : "Hosting saya"}</span><Icon name="chevron" size={14} /><strong>{active}</strong></div><div className="topbar-actions"><label className="search-box"><Icon name="search" size={17} /><input aria-label="Cari website" placeholder="Cari website..." value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label><button className="icon-button notification-button" aria-label="Notifikasi" onClick={() => notify("Tidak ada notifikasi baru")}><Icon name="bell" size={19} /><i /></button><span className="top-divider" /><button className="top-user" onClick={() => role === "admin" ? setActive("Settings") : setActive("My account")}><span className="avatar-photo">{initials}</span><span className="top-user-copy"><strong>{displayName}</strong><small>{role === "admin" ? "Administrator" : "User"}</small></span><Icon name="chevron" size={15} /></button></div></header>
+        <header className="topbar"><button className="mobile-menu icon-button" aria-label="Buka menu" onClick={() => setSidebarOpen(true)}><Icon name="menu" /></button><div className="breadcrumbs"><span>{role === "admin" ? "Administrasi" : "Area pelanggan"}</span><Icon name="chevron" size={14} /><strong>{navigationLabels[active] || active}</strong></div><div className="topbar-actions"><span className="top-context">{role === "admin" ? "ThugPanel · Admin" : "ThugPanel · Layanan Anda"}</span><span className="top-divider" /><button className="top-user" onClick={() => role === "admin" ? setActive("Overview") : setActive("My account")}><span className="avatar-photo">{initials}</span><span className="top-user-copy"><strong>{displayName}</strong><small>{role === "admin" ? "Administrator" : "Pelanggan"}</small></span><Icon name="chevron" size={15} /></button></div></header>
 
         <div className="page-content">
-          {active === "Overview" ? <>
-            <div className="page-heading"><div><div className="eyebrow"><span className="live-dot" /> {role === "admin" ? "SYSTEM OPERATIONAL" : "PAKET BUSINESS AKTIF"}</div><h1>Selamat pagi, {displayName.split(" ")[0]} <span className="wave">✦</span></h1><p>{role === "admin" ? "Pantau platform, akun pengguna, dan seluruh layanan hosting." : "Ini ringkasan website dan layanan hosting di akun kamu."}</p></div><div className="heading-actions"><button className="button button-light" onClick={() => notify("Data berhasil diperbarui")}><Icon name="refresh" size={16} /> Refresh</button><button className="button button-primary" onClick={() => notify(role === "admin" ? "Form website baru siap setelah backend terhubung." : "Permintaan website baru siap setelah backend terhubung.")}><Icon name="plus" size={17} /> {role === "admin" ? "Tambah website" : "Website baru"}</button></div></div>
+          {role === "user" ? <ClientWorkspace active={active} user={authUser!} onNavigate={setActive} /> : <AdminWorkspace active={active} onNavigate={setActive} />}
 
-            <section className="stats-grid" aria-label="Ringkasan performa"><article className="stat-card"><div className="stat-top"><span>{role === "admin" ? "Total website" : "Website saya"}</span><span className="stat-icon purple"><Icon name="globe" size={18} /></span></div><div className="stat-value">{role === "admin" ? "04" : "02"} <span className="stat-change positive">↗ 1</span></div><div className="stat-foot">Dibanding bulan lalu</div><div className="mini-bars purple-bars"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div></article>
-              <article className="stat-card"><div className="stat-top"><span>{role === "admin" ? "Total pengunjung" : "Pengunjung website"}</span><span className="stat-icon blue"><Icon name="chart" size={18} /></span></div><div className="stat-value">{role === "admin" ? "46.4k" : "37.1k"} <span className="stat-change positive">↗ 12.8%</span></div><div className="stat-foot">30 hari terakhir</div><div className="mini-bars blue-bars"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div></article>
-              <article className="stat-card"><div className="stat-top"><span>Penyimpanan</span><span className="stat-icon orange"><Icon name="database" size={18} /></span></div><div className="stat-value">{role === "admin" ? "18.6" : "8.6"} <small>GB</small><span className="stat-muted"> / {role === "admin" ? "50" : "30"} GB</span></div><div className="progress-track"><span style={{ width: role === "admin" ? "37%" : "29%" }} /></div><div className="stat-foot">{role === "admin" ? "37% dari total kapasitas" : "29% dari paket Business"}</div></article>
-              <article className="stat-card"><div className="stat-top"><span>Uptime server</span><span className="stat-icon green"><Icon name="server" size={18} /></span></div><div className="stat-value">99.98<span className="stat-unit">%</span><span className="uptime-check"><Icon name="check" size={13} /></span></div><div className="stat-foot">30 hari terakhir <span className="foot-green">• Stabil</span></div><div className="uptime-bars">{Array.from({ length: 24 }, (_, i) => <i key={i} />)}</div></article>
-            </section>
-
-            <section className="content-grid"><article className="panel traffic-panel"><div className="panel-heading"><div><h2>Traffic website</h2><p>Performa kunjungan seluruh website</p></div><button className="select-button" onClick={() => notify("Menampilkan data 7 hari terakhir")}>7 hari terakhir <Icon name="chevron" size={14} /></button></div><div className="traffic-summary"><strong>46,482</strong><span className="traffic-delta">↗ 12.8%</span><small>pengunjung</small></div><div className="chart-wrap"><div className="chart-y"><span>12k</span><span>9k</span><span>6k</span><span>3k</span><span>0</span></div><div className="chart-main"><div className="chart-gridlines"><i/><i/><i/><i/><i/></div><div className="chart-legend"><span><i className="legend-purple"/> Pengunjung</span><span><i className="legend-blue"/> Pengunjung baru</span></div><svg className="traffic-chart" viewBox="0 0 700 190" preserveAspectRatio="none" role="img" aria-label="Grafik traffic naik sepanjang minggu"><defs><linearGradient id="areaPurple" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#7367f0" stopOpacity=".2"/><stop offset="100%" stopColor="#7367f0" stopOpacity="0"/></linearGradient><linearGradient id="areaBlue" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#28c3d7" stopOpacity=".16"/><stop offset="100%" stopColor="#28c3d7" stopOpacity="0"/></linearGradient></defs><path d="M0 139 C35 126 52 145 86 119 S138 128 173 95 S220 116 260 91 S309 106 347 72 S390 95 434 62 S484 89 520 52 S565 71 605 43 S663 53 700 24 V190 H0Z" fill="url(#areaPurple)"/><path d="M0 153 C35 145 54 155 86 138 S138 148 173 123 S224 136 260 115 S309 127 347 99 S393 118 434 91 S480 111 520 80 S565 99 605 69 S667 84 700 55 V190 H0Z" fill="url(#areaBlue)"/><path d="M0 139 C35 126 52 145 86 119 S138 128 173 95 S220 116 260 91 S309 106 347 72 S390 95 434 62 S484 89 520 52 S565 71 605 43 S663 53 700 24" fill="none" stroke="#7367f0" strokeWidth="3" vectorEffect="non-scaling-stroke"/><path d="M0 153 C35 145 54 155 86 138 S138 148 173 123 S224 136 260 115 S309 127 347 99 S393 118 434 91 S480 111 520 80 S565 99 605 69 S667 84 700 55" fill="none" stroke="#28c3d7" strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke"/><circle cx="605" cy="43" r="5" fill="#fff" stroke="#7367f0" strokeWidth="3" vectorEffect="non-scaling-stroke"/></svg><div className="chart-x"><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span></div></div></div></article>
-
-              <article className="panel resources-panel"><div className="panel-heading"><div><h2>Resource server</h2><p>Penggunaan saat ini</p></div><button className="icon-button muted-icon" aria-label="Menu resource"><Icon name="more" /></button></div><div className="server-health"><span className="server-pulse"><i /></span><div><strong>Semua sistem normal</strong><small>Server Jakarta · ID-01</small></div><span className="healthy-pill">Sehat</span></div><div className="resource-item"><div className="resource-label"><span>CPU</span><strong>24<span>%</span></strong></div><div className="resource-track"><i className="cpu" style={{ width: "24%" }}/></div><small>4 vCPU · 2.4 GHz</small></div><div className="resource-item"><div className="resource-label"><span>Memori</span><strong>6.2 <span>GB</span></strong></div><div className="resource-track"><i className="memory" style={{ width: "62%" }}/></div><small>10 GB total</small></div><div className="resource-item"><div className="resource-label"><span>Disk I/O</span><strong>18<span>%</span></strong></div><div className="resource-track"><i className="disk" style={{ width: "18%" }}/></div><small>SSD NVMe</small></div><button className="text-link" onClick={() => setActive("Servers")}>Lihat detail server <Icon name="chevron" size={15}/></button></article></section>
-
-            <section className="panel websites-panel"><div className="panel-heading websites-heading"><div><h2>Website kamu</h2><p>Kelola semua website dalam satu tempat</p></div><button className="text-link" onClick={() => setActive("Websites")}>Lihat semua <Icon name="chevron" size={15}/></button></div><div className="table-scroll"><table><thead><tr><th>WEBSITE</th><th>TIPE</th><th>STATUS</th><th>PENGUNJUNG</th><th>PENYIMPANAN</th><th /></tr></thead><tbody>{filteredSites.map((site) => <tr key={site.name}><td><div className="site-cell"><span className={`site-avatar ${site.color}`}>{site.initials}</span><span><strong>{site.name}</strong><small><i /> SSL aktif</small></span></div></td><td><span className="type-pill">{site.plan}</span></td><td><span className={`status-pill ${site.status === "Live" ? "status-live" : "status-staging"}`}><i />{site.status}</span></td><td className="visits-cell">{site.visits}<small> kunjungan</small></td><td><div className="storage-cell"><div className="storage-track"><i style={{ width: `${site.storage}%` }} /></div><span>{site.storage}%</span></div></td><td><button className="row-menu icon-button" aria-label={`Menu ${site.name}`} onClick={() => notify(`Menu ${site.name}`)}><Icon name="more" /></button></td></tr>)}</tbody></table>{filteredSites.length === 0 && <div className="empty-state">Tidak ada website yang cocok dengan “{query}”.</div>}</div></section>
-
-            <footer className="page-footer"><span>© 2025 ThugPanel. Dibuat untuk performa yang lebih baik.</span><div><button onClick={() => notify("Dokumentasi akan segera dibuka")}>Dokumentasi</button><button onClick={() => notify("Status server: semua sistem normal")}>Status sistem <i /></button></div></footer>
-          </> : <ModulePage title={active} role={role} onAction={notify} />}
         </div>
       </main>
       {notice && <div className="toast"><span><Icon name="check" size={16}/></span>{notice}</div>}
