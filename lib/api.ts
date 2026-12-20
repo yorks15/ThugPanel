@@ -1,5 +1,19 @@
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080").replace(/\/+$/, "");
 const CSRF_STORAGE_KEY = "thugpanel.csrf_token";
+const LOCAL_ROLE_STORAGE_KEY = "thugpanel.local_dev_role";
+export type LocalDevRole = "admin" | "client";
+
+export function getLocalDevRole(): LocalDevRole | null {
+  if (typeof window === "undefined") return null;
+  const role = window.localStorage.getItem(LOCAL_ROLE_STORAGE_KEY);
+  return role === "admin" || role === "client" ? role : null;
+}
+
+export function setLocalDevRole(role: LocalDevRole | null) {
+  if (typeof window === "undefined") return;
+  if (role) window.localStorage.setItem(LOCAL_ROLE_STORAGE_KEY, role);
+  else window.localStorage.removeItem(LOCAL_ROLE_STORAGE_KEY);
+}
 
 type APIErrorBody = {
   code: string;
@@ -71,6 +85,8 @@ async function sendRequest<T>(path: string, init: RequestInit, retryAuth: boolea
   const method = (init.method || "GET").toUpperCase();
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
+  const localRole = getLocalDevRole();
+  if (localRole) headers.set("X-Local-Dev-Role", localRole);
 
   const hasBody = init.body !== undefined && init.body !== null;
   if (hasBody && !(typeof FormData !== "undefined" && init.body instanceof FormData) && !headers.has("Content-Type")) {
