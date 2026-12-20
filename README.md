@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ThugPanel
 
-## Getting Started
+Frontend panel klien dan admin ThugPanel, dibangun dengan Next.js dan TypeScript.
 
-First, run the development server:
+## Pengembangan lokal
 
 ```bash
+npm install
+cp .env.example .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Panel berjalan di [http://localhost:3001](http://localhost:3001). Atur `NEXT_PUBLIC_API_BASE_URL` di `.env.local` bila API tidak berjalan di `http://localhost:8080`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Helper request API tersedia di `lib/api.ts`. Untuk build, tetapkan `NEXT_PUBLIC_API_BASE_URL` pada environment build karena nilainya dimasukkan ke bundle browser saat `next build`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Untuk fokus mengerjakan UI lokal, set `NEXT_PUBLIC_LOCAL_ROLE_SWITCH=true` di `.env.local` dan `ALLOW_LOCAL_ROLE_SWITCH=true` pada `.env` API, lalu restart kedua dev server. Halaman awal akan meminta memilih Admin atau Pelanggan tanpa email/password; API tetap memuat data nyata dari akun aktif pada role yang dipilih. Mode ini hanya diizinkan API saat bind ke loopback dan tidak boleh diaktifkan di deployment.
 
-## Learn More
+Untuk menguji autentikasi normal, set `NEXT_PUBLIC_LOCAL_ROLE_SWITCH=false` atau hapus variabel tersebut, restart frontend, lalu masuk memakai akun API. Role akun normal tetap ditetapkan server.
 
-To learn more about Next.js, take a look at the following resources:
+Panel pelanggan menampilkan layanan dan invoice aktual, serta memakai API untuk database hosting, domain, dan VPS. Verifikasi TXT membuktikan kontrol DNS; setelah sukses API meminta agent HTTP untuk memasang virtual host.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Panel admin membaca ringkasan, pengguna, server, produk, invoice, dan log dari endpoint `/api/admin/*`. API membatasi aksi berdasarkan autentikasi dan role.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Panduan kesiapan deployment seluruh komponen ada di [DEPLOYMENT_READINESS.md](../DEPLOYMENT_READINESS.md).
