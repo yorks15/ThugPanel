@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "ThugPanel — Hosting Dashboard",
-  description: "Kelola website dan server kamu dari satu dashboard hosting.",
+  description: "Kelola layanan hosting, domain, tagihan, dan VPS dari panel ThugPanel.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
